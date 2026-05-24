@@ -132,10 +132,6 @@ sh tools/sync-runtime.sh
 - [OpenAPI Specification v3.2.0](https://spec.openapis.org/oas/v3.2.0.html)
 - [Learn OpenAPI](https://learn.openapis.org/)
 
-## 会社端末への配布
-
-会社端末で確認してもらう場合は、[会社端末向け OpenAPI サンプル導入手順](docs/company-handover-guide.md) を参照してください。
-
 ## Spring Boot 実装 SSoT サンプル
 
 Java 21 と Spring Boot 4 で、実装から OpenAPI を生成するサンプルは [spring-boot-java](spring-boot-java) にあります。
