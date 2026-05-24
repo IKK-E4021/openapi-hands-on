@@ -1,0 +1,643 @@
+openapi: 3.2.0
+info:
+  title: ハンズオン タスク API
+  summary: OpenAPI 3.2 の最初のハンズオン仕様
+  description: |
+    Docker、Redocly CLI、Swagger UI を使って OpenAPI 3.2 の仕様を書き、
+    検証し、ブラウザで確認するためのハンズオン API です。
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+  version: 0.1.0
+servers:
+  - url: https://task-api.local.test
+    description: ローカル学習用 API エンドポイント
+security:
+  - internalIdpBearer: []
+tags:
+  - name: Health
+    description: サービスの疎通確認 API
+  - name: Internal API
+    description: 社内 IdP が発行した Bearer token を必要とする API
+  - name: Partner API
+    description: パートナー IdP が発行した Bearer token を必要とする API
+  - name: Shared API
+    description: 社内 IdP またはパートナー IdP の Bearer token を受け付ける API
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags:
+        - Health
+      summary: API のヘルスチェック
+      description: API が利用可能な状態かどうかを返します。この API は認証不要です。
+      security: []
+      responses:
+        '200':
+          description: API は正常です
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                ok:
+                  value:
+                    status: ok
+                    checkedAt: '2026-05-24T00:00:00Z'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+  /tasks:
+    get:
+      operationId: listTasks
+      tags:
+        - Internal API
+      summary: '[internalIdpBearer] タスク一覧を取得'
+      description: |
+        社内ユーザー向けのタスク一覧を返します。
+
+        認証: `https://auth.internal.example.com` が発行した `internalIdpBearer` が必要です。
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: 返却するタスク数の上限です。
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          examples:
+            default:
+              summary: デフォルト件数
+              value: 20
+            small:
+              summary: 少なめに取得
+              value: 5
+        - name: status
+          in: query
+          required: false
+          description: 指定した状態のタスクだけに絞り込みます。
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+          examples:
+            todo:
+              summary: 未着手だけ
+              value: todo
+            doing:
+              summary: 進行中だけ
+              value: doing
+        - name: q
+          in: query
+          required: false
+          description: タスクタイトルを部分一致で検索するキーワードです。
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+          examples:
+            openapi:
+              summary: OpenAPI を含むタスク
+              value: OpenAPI
+        - name: includeDone
+          in: query
+          required: false
+          description: 完了済みタスクを検索結果に含めるかどうかです。
+          schema:
+            type: boolean
+            default: false
+          examples:
+            include:
+              summary: 完了済みも含める
+              value: true
+      responses:
+        '200':
+          description: タスク一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Task'
+              examples:
+                empty:
+                  summary: 空の一覧
+                  description: 条件に一致するタスクがない場合のレスポンスです。
+                  value:
+                    data: []
+                single:
+                  summary: 1件だけ返る場合
+                  description: タスクが1件だけ返る場合のレスポンスです。
+                  value:
+                    data:
+                      - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed10
+                        title: Learn OpenAPI 3.2
+                        status: todo
+                        createdAt: '2026-05-24T00:00:00Z'
+                multiple:
+                  summary: 複数件返る場合
+                  description: 複数のタスクが返る場合のレスポンスです。
+                  value:
+                    data:
+                      - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed10
+                        title: Learn OpenAPI 3.2
+                        status: todo
+                        createdAt: '2026-05-24T00:00:00Z'
+                      - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed11
+                        title: Review API response examples
+                        status: doing
+                        createdAt: '2026-05-24T01:00:00Z'
+                      - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed12
+                        title: Publish standalone HTML docs
+                        status: done
+                        createdAt: '2026-05-24T02:00:00Z'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createTask
+      tags:
+        - Internal API
+      summary: '[internalIdpBearer] タスクを作成'
+      description: |
+        社内ユーザー向けのタスクを新規作成します。
+
+        認証: `https://auth.internal.example.com` が発行した `internalIdpBearer` が必要です。
+      requestBody:
+        required: true
+        description: 作成するタスクの内容です。
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+            examples:
+              minimum:
+                summary: 最小構成
+                description: 必須フィールドだけでタスクを作成する例です。
+                value:
+                  title: OpenAPI のリクエストボディを学ぶ
+              full:
+                summary: 詳細付き
+                description: 説明、優先度、ラベル、期限を指定してタスクを作成する例です。
+                value:
+                  title: Swagger UI の表示を確認する
+                  description: GET と POST の表示差分を確認する
+                  priority: high
+                  labels:
+                    - openapi
+                    - swagger-ui
+                  dueDate: '2026-06-01'
+      responses:
+        '201':
+          description: 作成されたタスク
+          headers:
+            Location:
+              description: 作成されたタスクの URL です。
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+              examples:
+                created:
+                  summary: 作成成功
+                  value:
+                    id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed13
+                    title: Swagger UI の表示を確認する
+                    status: todo
+                    createdAt: '2026-05-24T03:00:00Z'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /schema-samples:
+    get:
+      operationId: getSchemaSample
+      tags:
+        - Partner API
+      summary: '[partnerIdpBearer] スキーマサンプルを取得'
+      description: |
+        型、文字数、形式、enum、配列、ネストした object など、よく使う schema 制約をまとめて確認するための API です。
+
+        認証: `https://login.partner.example.com` が発行した `partnerIdpBearer` が必要です。
+      security:
+        - partnerIdpBearer: []
+      responses:
+        '200':
+          description: スキーマ制約のサンプル
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchemaSample'
+              examples:
+                basic:
+                  value:
+                    id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed20
+                    username: sample_user
+                    displayName: Sample User
+                    email: user@example.com
+                    age: 32
+                    score: 98.5
+                    isActive: true
+                    role: admin
+                    status: active
+                    tags:
+                      - openapi
+                      - docker
+                    profile:
+                      bio: Learning OpenAPI 3.2
+                      website: https://example.com
+                    createdAt: '2026-05-24T00:00:00Z'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /partner/tasks:
+    get:
+      operationId: listPartnerTasks
+      tags:
+        - Partner API
+      summary: '[partnerIdpBearer] パートナー向けタスク一覧を取得'
+      description: |
+        外部パートナーから参照できるタスク一覧を返します。
+
+        認証: `https://login.partner.example.com` が発行した `partnerIdpBearer` が必要です。
+      security:
+        - partnerIdpBearer: []
+      responses:
+        '200':
+          description: パートナー向けタスク一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PartnerTask'
+              examples:
+                basic:
+                  value:
+                    data:
+                      - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed30
+                        externalReference: partner-ticket-123
+                        title: Review shared task
+                        status: waiting_for_partner
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /shared/tasks:
+    get:
+      operationId: listSharedTasks
+      tags:
+        - Shared API
+      summary: '[internalIdpBearer OR partnerIdpBearer] 共有タスク一覧を取得'
+      description: |
+        社内ユーザーとパートナーの両方が参照できる共有タスク一覧を返します。
+
+        認証: `internalIdpBearer` または `partnerIdpBearer` のどちらかを受け付けます。
+      security:
+        - internalIdpBearer: []
+        - partnerIdpBearer: []
+      responses:
+        '200':
+          description: 共有タスク一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Task'
+              examples:
+                basic:
+                  value:
+                    data:
+                      - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed40
+                        title: Shared review
+                        status: doing
+                        createdAt: '2026-05-24T00:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    internalIdpBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        社内 IdP が発行する Bearer token です。
+
+        想定 issuer: `https://auth.internal.example.com`
+        想定 audience: `task-api`
+      x-token-issuer: https://auth.internal.example.com
+      x-audience: task-api
+      x-jwks-url: https://auth.internal.example.com/.well-known/jwks.json
+    partnerIdpBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        パートナー IdP が発行する Bearer token です。
+
+        想定 issuer: `https://login.partner.example.com`
+        想定 audience: `partner-task-api`
+      x-token-issuer: https://login.partner.example.com
+      x-audience: partner-task-api
+      x-jwks-url: https://login.partner.example.com/.well-known/jwks.json
+  responses:
+    Unauthorized:
+      description: Access token がない、期限切れ、または不正です
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            invalidToken:
+              value:
+                type: https://example.com/problems/invalid-token
+                title: Access token が不正です
+                status: 401
+                detail: Bearer token がない、期限切れ、形式不正、または想定外の IdP から発行されています。
+    Forbidden:
+      description: 認証済みですが、この操作を実行する権限がありません
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            wrongIssuer:
+              value:
+                type: https://example.com/problems/wrong-token-issuer
+                title: Token issuer が許可されていません
+                status: 403
+                detail: この操作には別の issuer が発行した token が必要です。
+    Problem:
+      description: エラーレスポンス
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    TaskStatus:
+      type: string
+      description: タスクの現在の状態です。
+      enum:
+        - todo
+        - doing
+        - done
+    TaskPriority:
+      type: string
+      description: タスクの優先度です。
+      enum:
+        - low
+        - medium
+        - high
+    Health:
+      description: API の稼働状態を表すレスポンスです。
+      type: object
+      required:
+        - status
+        - checkedAt
+      properties:
+        status:
+          type: string
+          const: ok
+          description: API が正常に稼働していることを表します。
+        checkedAt:
+          type: string
+          format: date-time
+          description: ヘルスチェックを実行した日時です。
+    Task:
+      description: 社内ユーザー向けのタスク情報です。
+      type: object
+      required:
+        - id
+        - title
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: タスクを一意に識別する UUID です。
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: タスクのタイトルです。1文字以上120文字以下です。
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+          description: タスクの現在の状態です。
+        createdAt:
+          type: string
+          format: date-time
+          description: タスクが作成された日時です。
+    CreateTaskRequest:
+      description: タスク作成時のリクエストボディです。
+      type: object
+      required:
+        - title
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: 作成するタスクのタイトルです。1文字以上120文字以下です。
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 1000
+          description: タスクの詳細説明です。未設定の場合は null にできます。
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+          description: タスクの優先度です。未指定の場合はサーバー側で medium として扱います。
+        labels:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: タスクに付与するラベル一覧です。最大10個まで指定できます。
+          items:
+            type: string
+            minLength: 1
+            maxLength: 30
+            description: ラベル名です。
+        dueDate:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: タスクの期限日です。未設定の場合は null にできます。
+    PartnerTask:
+      description: パートナー向けに公開するタスク情報です。
+      type: object
+      required:
+        - id
+        - externalReference
+        - title
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: パートナー向けタスクを一意に識別する UUID です。
+        externalReference:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: パートナー側システムで使われるタスク識別子です。
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: パートナーに表示するタスクタイトルです。
+        status:
+          type: string
+          enum:
+            - waiting_for_partner
+            - partner_reviewing
+            - accepted
+            - rejected
+          description: パートナーとのやり取りにおけるタスク状態です。
+    SchemaSample:
+      description: OpenAPI Schema Object でよく使う型や制約のサンプルです。
+      type: object
+      required:
+        - id
+        - username
+        - email
+        - age
+        - isActive
+        - role
+        - status
+        - tags
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: リソースを一意に識別する UUID です。
+        username:
+          type: string
+          minLength: 3
+          maxLength: 20
+          pattern: '^[a-zA-Z0-9_]+$'
+          description: ユーザー名です。3文字以上20文字以下で、英数字とアンダースコアのみ利用できます。
+        displayName:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 40
+          description: 画面表示名です。未設定の場合は null になります。
+        email:
+          type: string
+          format: email
+          description: メールアドレスです。
+        age:
+          type: integer
+          minimum: 0
+          maximum: 150
+          description: 年齢です。0以上150以下の整数です。
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.5
+          description: スコアです。0以上100以下で、0.5刻みの数値です。
+        isActive:
+          type: boolean
+          description: 有効なユーザーかどうかを表します。
+        role:
+          type: string
+          enum:
+            - admin
+            - member
+            - viewer
+          description: ユーザーのロールです。
+        status:
+          type: string
+          const: active
+          description: このサンプルでは常に active になる固定値です。
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          description: ユーザーに紐づくタグ一覧です。1個以上5個以下で、重複は許可されません。
+          items:
+            type: string
+            minLength: 1
+            maxLength: 30
+            description: タグ名です。1文字以上30文字以下です。
+        profile:
+          type: object
+          required:
+            - bio
+          additionalProperties: false
+          description: ユーザーのプロフィール情報です。定義されていない追加フィールドは許可されません。
+          properties:
+            bio:
+              type: string
+              maxLength: 160
+              description: 自己紹介文です。160文字以下です。
+            website:
+              type:
+                - string
+                - 'null'
+              format: uri
+              description: Webサイト URL です。未設定の場合は null になります。
+        createdAt:
+          type: string
+          format: date-time
+          description: このリソースが作成された日時です。
+    Problem:
+      description: API エラーを表す共通レスポンスです。
+      type: object
+      required:
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+          description: エラー種別を表す URI です。
+        title:
+          type: string
+          description: エラーの短いタイトルです。
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: HTTP ステータスコードです。
+        detail:
+          type: string
+          description: エラーの詳細説明です。

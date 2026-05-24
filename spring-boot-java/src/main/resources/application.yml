@@ -1,0 +1,17 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: openapi-lab
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    supported-submit-methods: []
+    default-models-expand-depth: -1
+    default-model-expand-depth: 1
+    doc-expansion: none
+    display-operation-id: true
+  api-docs:
+    path: /v3/api-docs

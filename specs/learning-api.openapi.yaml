@@ -1,0 +1,752 @@
+openapi: 3.2.0
+info:
+  title: Learning API
+  summary: OpenAPI feature catalog
+  description: |
+    OpenAPI の主要機能を学ぶためのサンプル API です。
+
+    CRUD、検索、ページング、認証、ファイルアップロード、Webhook、Callback、Link、
+    共通エラー、複数メディアタイプ、独自拡張を含みます。
+  termsOfService: https://example.com/terms
+  contact:
+    name: Learning API Support
+    url: https://example.com/support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+  version: 1.0.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+servers:
+  - url: https://api.example.com/v1
+    description: Production
+  - url: https://sandbox.example.com/v1
+    description: Sandbox
+  - url: http://localhost:{port}/v1
+    description: Local
+    variables:
+      port:
+        default: '4010'
+        enum:
+          - '3000'
+          - '4010'
+tags:
+  - name: Health
+    description: Service health checks
+  - name: Tasks
+    description: Task CRUD and search
+  - name: Files
+    description: File upload and download
+  - name: Jobs
+    description: Long-running jobs
+  - name: Admin
+    description: Admin-only operations
+externalDocs:
+  description: OpenAPI Specification
+  url: https://spec.openapis.org/oas/
+security:
+  - bearerAuth: []
+  - apiKeyAuth: []
+x-api-lifecycle: learning
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags:
+        - Health
+      summary: Get service health
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                ok:
+                  value:
+                    status: ok
+                    checkedAt: '2026-05-21T12:00:00Z'
+
+  /tasks:
+    get:
+      operationId: listTasks
+      tags:
+        - Tasks
+      summary: List tasks
+      description: Filter and paginate tasks.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - name: q
+          in: query
+          required: false
+          description: Full-text search query
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Paginated task list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPage'
+              examples:
+                firstPage:
+                  $ref: '#/components/examples/TaskPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createTask
+      tags:
+        - Tasks
+      summary: Create a task
+      requestBody:
+        $ref: '#/components/requestBodies/CreateTask'
+      responses:
+        '201':
+          description: Created task
+          headers:
+            Location:
+              description: URL of the created task
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+          links:
+            GetCreatedTask:
+              operationId: getTask
+              parameters:
+                taskId: $response.body#/id
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      operationId: getTask
+      tags:
+        - Tasks
+      summary: Get a task
+      responses:
+        '200':
+          description: Task detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateTask
+      tags:
+        - Tasks
+      summary: Update a task
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteTask
+      tags:
+        - Tasks
+      summary: Delete a task
+      responses:
+        '204':
+          description: Task deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /files:
+    post:
+      operationId: uploadFile
+      tags:
+        - Files
+      summary: Upload a file
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                description:
+                  type:
+                    - string
+                    - 'null'
+            encoding:
+              file:
+                contentType: image/png, image/jpeg, application/pdf
+      responses:
+        '201':
+          description: Uploaded file metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileObject'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /files/{fileId}/content:
+    get:
+      operationId: downloadFile
+      tags:
+        - Files
+      summary: Download file content
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Binary file content
+          headers:
+            Content-Disposition:
+              description: Attachment filename
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /jobs:
+    post:
+      operationId: createJob
+      tags:
+        - Jobs
+      summary: Create a long-running job
+      description: Demonstrates callbacks.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '202':
+          description: Job accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Problem'
+      callbacks:
+        jobCompleted:
+          '{$request.body#/callbackUrl}':
+            post:
+              operationId: onJobCompleted
+              summary: Receive job completion notification
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema:
+                      $ref: '#/components/schemas/JobCompletedEvent'
+              responses:
+                '204':
+                  description: Callback accepted
+
+  /admin/audit-events:
+    get:
+      operationId: listAuditEvents
+      tags:
+        - Admin
+      summary: List audit events
+      security:
+        - oauth2:
+            - audit:read
+      responses:
+        '200':
+          description: Audit events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Problem'
+
+webhooks:
+  taskCompleted:
+    post:
+      operationId: taskCompletedWebhook
+      tags:
+        - Tasks
+      summary: Task completed event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCompletedEvent'
+      responses:
+        '204':
+          description: Event accepted
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    oauth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.example.com/oauth2/authorize
+          tokenUrl: https://auth.example.com/oauth2/token
+          scopes:
+            audit:read: Read audit events
+    mtls:
+      type: mutualTLS
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Pagination cursor from the previous response.
+      schema:
+        type: string
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  headers:
+    RequestId:
+      description: Request correlation ID
+      schema:
+        type: string
+
+  requestBodies:
+    CreateTask:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CreateTaskRequest'
+          examples:
+            basic:
+              value:
+                title: Write OpenAPI example
+                priority: high
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Not allowed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Resource conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem:
+      description: Error response
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  examples:
+    TaskPage:
+      value:
+        data:
+          - id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed10
+            title: Write OpenAPI example
+            status: todo
+            priority: high
+            assignee:
+              id: 018f4a3d-7a2d-7a9e-8e31-4ef2f583ed11
+              name: Sample User
+            createdAt: '2026-05-21T12:00:00Z'
+            updatedAt: '2026-05-21T12:00:00Z'
+        page:
+          nextCursor: next_123
+
+  schemas:
+    Health:
+      type: object
+      required:
+        - status
+        - checkedAt
+      properties:
+        status:
+          type: string
+          const: ok
+        checkedAt:
+          type: string
+          format: date-time
+
+    TaskStatus:
+      type: string
+      enum:
+        - todo
+        - doing
+        - done
+        - archived
+
+    Priority:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+
+    User:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+        email:
+          type:
+            - string
+            - 'null'
+          format: email
+
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - status
+        - priority
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 5000
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        labels:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        assignee:
+          oneOf:
+            - $ref: '#/components/schemas/User'
+            - type: 'null'
+        metadata:
+          type: object
+          additionalProperties:
+            type:
+              - string
+              - number
+              - boolean
+              - 'null'
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CreateTaskRequest:
+      type: object
+      required:
+        - title
+      unevaluatedProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type:
+            - string
+            - 'null'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        labels:
+          type: array
+          items:
+            type: string
+
+    UpdateTaskRequest:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type:
+            - string
+            - 'null'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        priority:
+          $ref: '#/components/schemas/Priority'
+
+    TaskPage:
+      type: object
+      required:
+        - data
+        - page
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        page:
+          $ref: '#/components/schemas/PageInfo'
+
+    PageInfo:
+      type: object
+      properties:
+        nextCursor:
+          type:
+            - string
+            - 'null'
+
+    FileObject:
+      type: object
+      required:
+        - id
+        - filename
+        - contentType
+        - size
+      properties:
+        id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        contentType:
+          type: string
+        size:
+          type: integer
+          minimum: 0
+
+    CreateJobRequest:
+      type: object
+      required:
+        - type
+        - callbackUrl
+      properties:
+        type:
+          type: string
+          enum:
+            - export
+            - import
+        callbackUrl:
+          type: string
+          format: uri
+
+    Job:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - queued
+            - running
+            - succeeded
+            - failed
+
+    JobCompletedEvent:
+      type: object
+      required:
+        - jobId
+        - status
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - succeeded
+            - failed
+
+    TaskCompletedEvent:
+      type: object
+      required:
+        - eventId
+        - task
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        task:
+          $ref: '#/components/schemas/Task'
+
+    AuditEvent:
+      type: object
+      required:
+        - id
+        - action
+        - occurredAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+        actor:
+          $ref: '#/components/schemas/User'
+        occurredAt:
+          type: string
+          format: date-time
+
+    Problem:
+      type: object
+      required:
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+              - pointer
+              - message
+            properties:
+              pointer:
+                type: string
+              message:
+                type: string

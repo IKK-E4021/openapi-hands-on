@@ -1,0 +1,37 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+      ruby: 3.2
+    commands:
+      - echo "Checking tool versions"
+      - node --version
+      - npm --version
+      - ruby --version
+
+  pre_build:
+    commands:
+      - echo "Installing npm dependencies for Swagger UI and OpenAPI validation"
+      - npm init -y
+      - npm install --save-dev swagger-ui-dist @redocly/cli
+
+  build:
+    commands:
+      - echo "Validating OpenAPI document with Redocly CLI from npm"
+      - npx redocly lint specs/openapi.yaml
+      - echo "Generating standalone Swagger UI HTML from npm package assets"
+      - ruby tools/build-standalone-swagger-ui-from-npm.rb
+
+  post_build:
+    commands:
+      - echo "Generated files"
+      - ls -lh dist/swagger-ui-standalone.html specs/openapi.yaml
+
+artifacts:
+  files:
+    - dist/swagger-ui-standalone.html
+    - specs/openapi.yaml
+    - docs/company-handover-guide.md
+  discard-paths: no

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+specs/openapi-generated-from-java.yaml
+.DS_Store
+*.log

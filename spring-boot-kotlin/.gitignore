@@ -1,0 +1,7 @@
+.gradle/
+.kotlin/
+build/
+bin/
+out/
+!.gradle/wrapper/
+!gradle/wrapper/gradle-wrapper.jar

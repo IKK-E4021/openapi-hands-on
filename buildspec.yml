@@ -1,0 +1,44 @@
+version: 0.2
+
+env:
+  variables:
+    OPENAPI_RUNTIME_DIR: /tmp/openapi_swagger
+    OPENAPI_SPEC_DIR: /tmp/openapi_swagger/specs
+
+phases:
+  install:
+    commands:
+      - echo "Checking tool versions"
+      - docker --version
+      - docker compose version
+      - ruby --version
+
+  pre_build:
+    commands:
+      - echo "Pulling Docker images"
+      - docker compose pull redocly swagger-ui
+      - echo "Syncing OpenAPI spec and Swagger UI nginx config"
+      - sh tools/sync-runtime.sh
+
+  build:
+    commands:
+      - echo "Validating OpenAPI document with Redocly CLI"
+      - docker compose run --rm redocly lint openapi.yaml
+      - echo "Starting Swagger UI container to read bundled CSS and JavaScript"
+      - docker compose up -d --force-recreate swagger-ui
+      - echo "Generating standalone Swagger UI HTML"
+      - ruby tools/build-standalone-swagger-ui.rb
+
+  post_build:
+    commands:
+      - echo "Generated files"
+      - ls -lh dist/swagger-ui-standalone.html specs/openapi.yaml
+      - echo "Stopping containers"
+      - docker compose down
+
+artifacts:
+  files:
+    - dist/swagger-ui-standalone.html
+    - specs/openapi.yaml
+    - docs/company-handover-guide.md
+  discard-paths: no

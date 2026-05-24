@@ -1,0 +1,26 @@
+services:
+  redocly:
+    image: redocly/cli:latest
+    working_dir: /spec
+    environment:
+      REDOCLY_TELEMETRY: "off"
+      REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
+    volumes:
+      - ${OPENAPI_SPEC_DIR:-/private/tmp/openapi_swagger/specs}:/spec:ro
+
+  swagger-ui:
+    image: docker.swagger.io/swaggerapi/swagger-ui:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SWAGGER_JSON: /tmp/openapi.yaml
+      SUPPORTED_SUBMIT_METHODS: "[]"
+      DEFAULT_MODELS_EXPAND_DEPTH: "-1"
+    volumes:
+      - ${OPENAPI_SPEC_DIR:-/private/tmp/openapi_swagger/specs}/openapi.yaml:/tmp/openapi.yaml:ro
+      - ${OPENAPI_RUNTIME_DIR:-/private/tmp/openapi_swagger}/swagger-ui/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+  swagger-editor:
+    image: docker.swagger.io/swaggerapi/swagger-editor:latest-unprivileged
+    ports:
+      - "127.0.0.1:8081:8080"
